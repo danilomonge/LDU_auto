@@ -37,7 +37,7 @@ jobs:
   renew:
     runs-on: ubuntu-24.04 # pinned like ldu-posts.yml (ubuntu-latest → Ubuntu 26 migration)
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
 
