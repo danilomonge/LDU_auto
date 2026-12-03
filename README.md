@@ -124,3 +124,7 @@ test/                     pruebas con node:test
 docs/                     guía de Instagram e investigación previa
 .github/workflows/        publicación, vigilancia de partido, renovación del token y diagnóstico
 ```
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Danilo Monge
