@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "eventId": "401921316",
+    "type": "result",
+    "file": "2026-12-05_401921316_result.png",
+    "caption": "⚪️🔴 ¡Ganó Liga! LDU 2 - 1 Ind. del Valle\nLIGAPRO · SERIE A\n⚽️ Estrada 79' · Estrada (P) 87'\n🏟️ Estadio Rodrigo Paz Delgado\n\nGanó la U y se festeja como debe ser.\n\n#LDU #LigaDeQuito #LigaPro #SerieA #FutbolEcuatoriano",
+    "matchDate": "2026-12-05T21:30Z",
+    "createdAt": "2026-12-06T00:05:18.111Z"
+  },
+  {
+    "eventId": "tabla-f39",
+    "type": "standings",
+    "file": "2026-12-06_tabla-f39_standings.png",
+    "caption": "⚪️🔴 Así está la tabla de la LigaPro tras la fecha 39.\n📊 LDU: 4.º con 60 puntos (39 PJ, +8 DG).\n🔝 Líder: Ind. del Valle con 86 puntos.\n\nPaso a paso con la U.\n\n#LDU #LigaDeQuito #LigaPro #SerieA #TablaDePosiciones #FutbolEcuatoriano",
+    "matchDate": null,
+    "createdAt": "2026-12-06T00:05:19.188Z"
+  }
+]
