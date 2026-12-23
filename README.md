@@ -8,8 +8,8 @@ posiciones de la LigaPro.
 
 ![Carteles generados: arriba, próximo partido, resultado final y tabla de la LigaPro; abajo, un cartel de cada una de las demás competiciones](docs/ejemplos.webp)
 
-La fila de arriba usa partidos reales; en la de abajo hay encuentros inventados para
-enseñar cada tema.
+La fila de arriba y el cartel de la Sudamericana usan partidos reales; los demás de la
+fila de abajo son encuentros inventados para enseñar cada tema.
 
 Proyecto personal y no oficial, sin relación con Liga Deportiva Universitaria, la
 LigaPro ni ESPN. Los nombres y escudos pertenecen a sus titulares.
