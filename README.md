@@ -109,6 +109,7 @@ src/
   config.js               equipo, ligas de ESPN, tipos de competición y hashtags
   espn.js                 cliente de ESPN: partidos, goleadores, forma y tabla
   sportsdb.js             cliente de TheSportsDB: Copa Ecuador y Supercopa
+  http.js                 descargas con tiempo límite y reintentos ante fallos pasajeros
   state.js                estado persistente y planificación de posts
   watch.js                vigilancia del día de partido
   outcome.js              ganador de cada partido, compartido por imagen y texto

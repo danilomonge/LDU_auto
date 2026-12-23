@@ -2,6 +2,7 @@
 // configured competitions and normalizes them into plain match objects.
 
 import { TEAM_ID, LEAGUES, classifyCompetition, HOME_VENUE } from './config.js';
+import { fetchWithRetry } from './http.js';
 
 // Host note: site.api.espn.com started returning Akamai "Access Denied" (403)
 // for every request on 2026-08-04, which silently zeroed out every fetch.
@@ -9,8 +10,12 @@ import { TEAM_ID, LEAGUES, classifyCompetition, HOME_VENUE } from './config.js';
 const BASE = 'https://site.web.api.espn.com/apis/site/v2/sports/soccer';
 
 async function fetchJson(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'ldu-post-bot/1.0' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  const res = await fetchWithRetry(url, { headers: { 'User-Agent': 'ldu-post-bot/1.0' } });
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status} for ${url}`);
+    err.status = res.status;
+    throw err;
+  }
   return res.json();
 }
 
@@ -99,8 +104,11 @@ async function fetchLeagueSchedule(league) {
         const m = normalizeEvent(ev, league, ev.season?.displayName || leagueName);
         if (m) out.push(m);
       }
-    } catch {
-      // League not available on ESPN (404) or transient failure — skip.
+    } catch (err) {
+      // League not available on ESPN (404) — skip quietly. Anything else
+      // (403 block, outage still failing after the retries) is logged: these
+      // used to vanish without a trace (see the host note above).
+      if (err.status !== 404) console.warn(`ESPN ${league} schedule skipped: ${err.message}`);
     }
   }
   return out;
@@ -276,7 +284,7 @@ export async function fetchStandings() {
 export async function fetchLogoDataUri(url) {
   if (!url) return null;
   try {
-    const res = await fetch(url);
+    const res = await fetchWithRetry(url, { timeoutMs: 10000 });
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     return `data:image/png;base64,${buf.toString('base64')}`;
