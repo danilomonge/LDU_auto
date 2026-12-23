@@ -279,15 +279,27 @@ export async function fetchStandings() {
   }
 }
 
+// Media type for an inlined crest, taken from the server's Content-Type
+// ("image/svg+xml; charset=utf-8" -> "image/svg+xml"). Falls back to PNG when
+// the header is missing or is not an image type: Chromium sniffs PNG, JPEG,
+// GIF and WebP whatever the label says, but an SVG labelled image/png does not
+// draw at all, so a crest served as SVG used to come out as an empty box. Only
+// a plain type/subtype token is accepted, since it goes inside the src="…".
+export function logoMimeType(contentType) {
+  const type = String(contentType ?? '').split(';')[0].trim().toLowerCase();
+  return /^image\/[a-z0-9][a-z0-9.+-]*$/.test(type) ? type : 'image/png';
+}
+
 // Download a logo and return it as a base64 data URI (inlined into the HTML
 // template so rendering never depends on hotlinking).
-export async function fetchLogoDataUri(url) {
+export async function fetchLogoDataUri(url, options = {}) {
   if (!url) return null;
   try {
-    const res = await fetchWithRetry(url, { timeoutMs: 10000 });
+    const res = await fetchWithRetry(url, { timeoutMs: 10000, ...options });
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
-    return `data:image/png;base64,${buf.toString('base64')}`;
+    const mime = logoMimeType(res.headers.get('content-type'));
+    return `data:${mime};base64,${buf.toString('base64')}`;
   } catch {
     return null;
   }

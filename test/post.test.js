@@ -99,3 +99,64 @@ test('the bundled fonts are the only source of type', () => {
     assert.doesNotMatch(render('fixture', { competitionType }), /https?:\/\/(?!www\.w3\.org)/);
   }
 });
+
+// Markup outside the inlined fonts, so a base64 run can't fake a match.
+const markup = (html) => html.replace(/base64,[A-Za-z0-9+/=]+/g, 'base64,…');
+
+test('every competition renders a complete result poster for every LDU outcome, home or away', () => {
+  const scores = { win: ['3', '1'], draw: ['2', '2'], loss: ['0', '1'] };
+  for (const competitionType of TYPES) {
+    for (const lduIsHome of [true, false]) {
+      for (const [mood, [ldu, rival]] of Object.entries(scores)) {
+        const [hs, as] = lduIsHome ? [ldu, rival] : [rival, ldu];
+        const html = markup(render('result', { competitionType, lduIsHome, home: { shortName: 'LDU', abbrev: 'LDU', score: hs }, away: { shortName: 'Rival', abbrev: 'RIV', score: as } }));
+        const where = `${competitionType} ${mood} ${lduIsHome ? 'home' : 'away'}`;
+        assert.doesNotMatch(html, /undefined|NaN|Infinity|\[object/, where);
+        assert.match(html, new RegExp(`k-result m-${mood}`), where);
+        assert.ok(html.includes(`<span>${THEMES[competitionType].tag}</span>`), where);
+        for (const s of new Set([hs, as])) assert.match(html, new RegExp(`<text class="s( won)?">${s}</text>`), where);
+      }
+    }
+  }
+});
+
+test('every competition renders a complete fixture poster, with and without crests', () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  for (const competitionType of TYPES) {
+    const html = renderPostHtml({
+      postType: 'fixture', match: match({ competitionType }), homeLogo: logo, awayLogo: null,
+      dayLine: 'DOM 12 · JULIO', timeLine: '17:00', extras: { form: { home: ['W', 'D', 'L'], away: [] } },
+    });
+    assert.doesNotMatch(markup(html), /undefined|NaN|Infinity|\[object/, competitionType);
+    assert.ok(html.includes(`<img src="${logo}"`), competitionType);
+    assert.match(html, /<text class="s">12<\/text>/, competitionType);
+    assert.match(html, /<span>17:00<\/span>/, competitionType);
+    assert.match(html, /<i class="f-w"><b>G<\/b><\/i><i class="f-d"><b>E<\/b><\/i><i class="f-l"><b>P<\/b><\/i>/, competitionType);
+  }
+});
+
+test('an unknown competition falls back to the generic poster', () => {
+  const html = render('fixture', { competitionType: 'nueva-copa' });
+  assert.ok(html.includes(`<span>${THEMES.otra.tag}</span>`));
+  assert.match(html, /class="flaps"/);
+});
+
+test('a score that is not in yet shows a dash, not an empty number', () => {
+  const html = render('result', { home: { shortName: 'LDU', score: null }, away: { shortName: 'B', score: undefined } });
+  assert.equal(html.match(/<text class="s">-<\/text>/g)?.length, 2);
+});
+
+test('names from the feed are escaped on the poster', () => {
+  const html = render('fixture', { away: { shortName: 'A&B <i>', abbrev: 'A<B' } });
+  assert.ok(html.includes('A&amp;B &lt;i&gt;'));
+  assert.ok(!html.includes('<i>'));
+});
+
+test('departure-board names: a long name breaks at its most even space', () => {
+  const html = render('fixture', { competitionType: 'otra', away: { shortName: 'Independiente del Valle', abbrev: 'IDV' } });
+  const rows = [...html.matchAll(/<div class="flap-row">(.*?)<\/div>/g)].map((m) =>
+    [...m[1].matchAll(/<span class="flap(?: gap)?">([^<]*)<\/span>/g)].map((f) => f[1] || ' ').join('')
+  );
+  assert.ok(rows.includes('INDEPENDIENTE'));
+  assert.ok(rows.includes('DEL VALLE'));
+});
