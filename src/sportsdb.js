@@ -4,6 +4,7 @@
 // produced by src/espn.js so the rest of the pipeline is source-agnostic.
 
 import { TEAM_ID, TEAM_NAME, TEAM_SHORT, classifyCompetition } from './config.js';
+import { fetchWithRetry } from './http.js';
 
 const BASE = 'https://www.thesportsdb.com/api/v1/json/123';
 export const SPORTSDB_TEAM_ID = '138227'; // LDU Quito on TheSportsDB
@@ -103,14 +104,18 @@ export async function fetchCupMatches() {
   const events = [];
   for (const endpoint of ['eventslast', 'eventsnext']) {
     try {
-      const res = await fetch(`${BASE}/${endpoint}.php?id=${SPORTSDB_TEAM_ID}`, {
+      const res = await fetchWithRetry(`${BASE}/${endpoint}.php?id=${SPORTSDB_TEAM_ID}`, {
         headers: { 'User-Agent': 'ldu-post-bot/1.0' },
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        console.warn(`TheSportsDB ${endpoint} skipped: HTTP ${res.status}`);
+        continue;
+      }
       const data = await res.json();
       events.push(...(data.results || data.events || []));
-    } catch {
-      // Transient failure — skip.
+    } catch (err) {
+      // Still failing after the retries — skip, the ESPN feed carries on.
+      console.warn(`TheSportsDB ${endpoint} skipped: ${err.message}`);
     }
   }
   const byId = new Map();
