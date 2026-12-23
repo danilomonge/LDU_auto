@@ -14,7 +14,12 @@ export async function renderHtmlToPng(html, outPath) {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1350 }, deviceScaleFactor: 1 });
   try {
     await page.setContent(html, { waitUntil: 'networkidle' });
-    await page.evaluate(() => document.fonts.ready);
+    // Load every bundled face, then let the poster fit its type to the boxes.
+    await page.evaluate(async () => {
+      await Promise.all([...document.fonts].map((f) => f.load()));
+      await document.fonts.ready;
+      window.fitPoster?.();
+    });
     // Give the compositor a beat for web-font relayout and image decode.
     await page.waitForTimeout(150);
     await page.screenshot({ path: outPath, type: 'png' });
