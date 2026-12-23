@@ -6,7 +6,10 @@ Generación y publicación automática de posts de Instagram sobre Liga Deportiv
 Universitaria de Quito: anuncio del próximo partido, resultado final y tabla de
 posiciones de la LigaPro.
 
-![Ejemplos de posts generados: próximo partido, resultado final y tabla de posiciones](docs/ejemplos.webp)
+![Carteles generados: arriba, próximo partido, resultado final y tabla de la LigaPro; abajo, un cartel de cada una de las demás competiciones](docs/ejemplos.webp)
+
+La fila de arriba y el cartel de la Sudamericana usan partidos reales; los demás de la
+fila de abajo son encuentros inventados para enseñar cada tema.
 
 Proyecto personal y no oficial, sin relación con Liga Deportiva Universitaria, la
 LigaPro ni ESPN. Los nombres y escudos pertenecen a sus titulares.
@@ -20,7 +23,16 @@ LigaPro ni ESPN. Los nombres y escudos pertenecen a sus titulares.
 | Tabla de posiciones | Tabla de la LigaPro tras cada fecha, solo cuando cambió |
 
 Cada competición tiene su propio tema visual: LigaPro, Libertadores, Sudamericana,
-Copa Ecuador, Supercopa Ecuador, amistosos y otras competiciones.
+Copa Ecuador, Supercopa Ecuador, amistosos y otras competiciones. No es el mismo
+molde con otro color: cambian la letra, la composición y el orden de lectura.
+
+Los posts son carteles de día de partido y forman una serie. Cada uno gira en torno
+a un solo número gigante: el día del partido, el marcador o el puesto de LDU. En el
+resultado, el tamaño de cada cifra sigue al marcador y las tintas cambian según LDU
+gane, empate o pierda. Todos llevan una franja a la misma altura, de borde a borde,
+que da continuidad a las filas de la cuadrícula del perfil. Los textos respetan el
+recorte 3:4 de la cuadrícula, y equipos, número y franja se reconocen también en el
+recorte cuadrado.
 
 ## Cómo funciona
 
@@ -39,8 +51,12 @@ Copa Ecuador, Supercopa Ecuador, amistosos y otras competiciones.
    (`standingsOwedSince`) y se reintenta en las ejecuciones siguientes durante un
    máximo de tres días.
 3. Render. Cada post es una plantilla HTML
-   ([src/templates/post.js](src/templates/post.js)) que Playwright convierte en un
-   PNG de 1080 × 1350 con Chromium.
+   ([src/templates/post.js](src/templates/post.js), con la geometría de cada
+   competición en [themes.js](src/templates/themes.js)) que Playwright convierte en
+   un PNG de 1080 × 1350 con Chromium. Un script de la propia plantilla ajusta cada
+   texto a su caja: los nombres largos y las listas de goleadores se reducen o pasan
+   a otra línea, nunca se cortan. Las tipografías van en `assets/fonts`, con su
+   licencia OFL.
 4. Publicación. Se usa la Instagram Graph API oficial. Las imágenes se guardan en el
    repositorio y se publican desde su URL pública de `raw.githubusercontent.com`.
 5. Automatización. GitHub Actions ejecuta el proceso dos veces por hora, en los
@@ -69,7 +85,7 @@ Copa Ecuador, Supercopa Ecuador, amistosos y otras competiciones.
 npm install
 npx playwright install chromium
 
-npm run samples    # renderiza ejemplos de próximo partido, resultado, casos límite y tabla
+npm run samples    # renderiza ejemplos de próximo partido, resultado, casos feos y tabla
 npm run generate   # proceso real: datos de ESPN, comparación de estado, PNG y texto
 npm test           # ejecuta las pruebas
 ```
@@ -113,7 +129,9 @@ src/
   state.js                estado persistente y planificación de posts
   watch.js                vigilancia del día de partido
   outcome.js              ganador de cada partido, compartido por imagen y texto
-  templates/post.js       plantilla HTML de 1080 × 1350 con temas por competición
+  templates/base.js       tipografías, franja de la serie y ajuste de textos
+  templates/themes.js     un tema por competición: letra, tintas y composición
+  templates/post.js       cartel de próximo partido y de resultado, 1080 × 1350
   templates/standings.js  plantilla de la tabla de posiciones de la LigaPro
   render.js               conversión de HTML a PNG con Playwright
   captions.js             textos en español por tipo de post y resultado

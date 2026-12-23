@@ -24,7 +24,7 @@ import { buildCaption, buildStandingsCaption, formatDayLine, formatTimeLine } fr
 import { loadState, saveState, planPosts, planStandingsPost, loadPending, savePending } from './state.js';
 import { publishPending, diagnose } from './publish.js';
 import { PATHS, TEAM_ID } from './config.js';
-import { buildSampleMatches } from './samples.js';
+import { buildSampleMatches, buildSampleStandings } from './samples.js';
 import { pruneOldPosts } from './cleanup.js';
 import { nextCheckDelay } from './watch.js';
 
@@ -173,7 +173,11 @@ async function samples() {
     console.log(`Rendering sample [${match.competitionType}] ${type}`);
     await renderPost(match, type, outDir, extras);
   }
-  // Standings sample uses the live LigaPro table (needs network anyway).
+  // Fabricated tables first (LDU high up, LDU near the bottom), one day apart so
+  // the files do not overwrite each other; then the live one if ESPN answers.
+  console.log('Rendering sample standings posts');
+  await renderStandingsPost(buildSampleStandings(3), outDir, new Date('2026-08-20T17:00Z'));
+  await renderStandingsPost(buildSampleStandings(12), outDir, new Date('2026-08-21T17:00Z'));
   const standings = await fetchStandings();
   if (standings) {
     console.log('Rendering sample standings post');

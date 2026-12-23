@@ -1,0 +1,172 @@
+// Shared pieces of the matchday-poster series: bundled fonts, text helpers, the
+// strip every poster carries at the same height (it lines up across the profile
+// grid) and the in-page fitting script.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Fonts are bundled (assets/fonts, all SIL OFL) and inlined as data URIs so
+// rendering never depends on the network or on what the runner has installed.
+const FONTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'fonts');
+const FONT_FILES = {
+  Archivo: 'archivo.woff2',
+  'Archivo Expanded': 'archivo-expanded.woff2',
+  'League Gothic': 'league-gothic.woff2',
+  'Abril Fatface': 'abril-fatface.woff2',
+  'Alfa Slab One': 'alfa-slab-one.woff2',
+  'Big Shoulders Display': 'big-shoulders-display.woff2',
+  Shrikhand: 'shrikhand.woff2',
+  'Rubik Mono One': 'rubik-mono-one.woff2',
+};
+
+export const fontCss = (...families) =>
+  [...new Set(families)]
+    .map((family) => {
+      const data = fs.readFileSync(path.join(FONTS_DIR, FONT_FILES[family])).toString('base64');
+      return `@font-face { font-family: '${family}'; font-weight: 100 1000; src: url(data:font/woff2;base64,${data}) format('woff2'); }`;
+    })
+    .join('\n');
+
+export const esc = (s) =>
+  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ESPN disambiguates names like "Libertad (Ecuador)" — drop the parenthetical.
+export const cleanName = (s) => String(s ?? '').replace(/\s*\([^)]*\)\s*$/, '');
+
+// Absolute box as a CSS rule: at('.crest', x, y, w, h, 'extra: declarations').
+export const at = (selector, x, y, w, h, extra = '') =>
+  `${selector} { position: absolute; left: ${x}px; top: ${y}px; width: ${w}px; height: ${h}px; ${extra} }`;
+
+// Text that shrinks from its CSS font-size until it fits its box, wrapping only
+// between words. Nothing is ever cut or replaced by an ellipsis.
+export const fit = (cls, html) => `<div class="fit ${cls}" data-fit><span>${html}</span></div>`;
+
+// Numeral whose INK (not its line box) fills the box, so each typeface can be
+// aligned and cropped to the pixel. ax/ay: 0 start, 0.5 centre, 1 end; sx: the
+// most it may be widened to fill the box.
+export const ink = (cls, text, { textCls = 's', ax = 0.5, ay = 0.5, sx = 1 } = {}) =>
+  `<svg class="ink ${cls}" data-ink data-ax="${ax}" data-ay="${ay}" data-sx="${sx}"><text class="${textCls}">${esc(text)}</text></svg>`;
+
+export function crest(team, logoUri) {
+  return `<div class="crest">${
+    logoUri ? `<img src="${logoUri}" alt=""/>` : `<div class="crest-fallback" data-fit><span>${esc(team.abbrev || '?')}</span></div>`
+  }</div>`;
+}
+
+// The strip sits at the same height on every poster and bleeds off both sides.
+export const STRIP_TOP = 1104;
+export const strip = (left, right) => `
+    <div class="strip">
+      ${fit('kind', left)}
+      ${fit('when', right)}
+    </div>`;
+
+export const foot = (main, sub) => `
+    <footer class="foot">
+      ${fit('venue', esc(main))}
+      ${sub ? fit('city', esc(sub)) : ''}
+    </footer>`;
+
+// Runs in the page once fonts are loaded (see render.js).
+function fitPoster() {
+  const ctx = document.createElement('canvas').getContext('2d');
+  for (const svg of document.querySelectorAll('[data-ink]')) {
+    const text = svg.querySelector('text');
+    const css = getComputedStyle(text);
+    const inset = parseFloat(css.getPropertyValue('--inset')) || 0;
+    const W = svg.clientWidth - inset * 2;
+    const H = svg.clientHeight - inset * 2;
+    ctx.font = `${css.fontWeight} 1000px ${css.fontFamily}`;
+    const m = ctx.measureText(text.textContent);
+    const w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+    const h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    // A lone dash or a "1" must not grow past what a "0" would measure.
+    const zero = ctx.measureText('0');
+    const s = Math.min(W / w, H / Math.max(h, zero.actualBoundingBoxAscent));
+    const sx = Math.min(Number(svg.dataset.sx), Math.max(1, W / (w * s)));
+    const x = inset + (W - w * s * sx) * Number(svg.dataset.ax) + m.actualBoundingBoxLeft * s * sx;
+    const y = inset + (H - h * s) * Number(svg.dataset.ay) + m.actualBoundingBoxAscent * s;
+    text.setAttribute('font-size', '1000');
+    text.setAttribute('transform', `matrix(${s * sx} 0 0 ${s} ${x} ${y})`);
+  }
+  for (const box of document.querySelectorAll('[data-fit]')) {
+    const span = box.firstElementChild;
+    const css = getComputedStyle(box);
+    const W = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    let size = parseFloat(css.fontSize);
+    // scrollWidth, not offsetWidth: it also counts a single word that sticks out.
+    while (size > 14 && (span.scrollWidth > W || span.offsetHeight > box.clientHeight)) {
+      size -= 1;
+      box.style.fontSize = `${size}px`;
+    }
+  }
+}
+
+export const BASE_CSS = `
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1350px; }
+  .poster { position: relative; width: 1080px; height: 1350px; overflow: hidden; font-family: 'Archivo', sans-serif; }
+  .art { position: absolute; inset: 0; width: 1080px; height: 1350px; }
+  .fit { display: flex; align-items: center; }
+  .fit > span, .crest-fallback > span { display: inline-block; flex: none; max-width: 100%; text-wrap: balance; }
+  .fit, .crest-fallback { line-height: 1; }
+  .ink { overflow: visible; }
+  .ink text { fill: currentColor; }
+  .side, .team { display: contents; }
+
+  /* Crests are die-cut: white keyline plus a hair of shadow, so any club's
+     colours hold on any ground. */
+  .crest { display: flex; align-items: center; justify-content: center; }
+  .crest img {
+    width: 100%; height: 100%; object-fit: contain;
+    filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff)
+      drop-shadow(0 0 1px rgba(0, 0, 0, 0.7));
+  }
+  .crest-fallback {
+    width: 84%; aspect-ratio: 1; padding: 8%; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: #fff; color: #101a3c; border: 5px solid #101a3c; outline: 5px solid #fff;
+    font-weight: 900; font-size: 80px;
+  }
+
+  .name, .tag, .hour { text-transform: uppercase; }
+  .form { display: flex; align-items: center; gap: 7px; }
+  .form i {
+    font-style: normal; font-weight: 800; font-size: 29px; line-height: 1;
+    width: 42px; height: 42px; display: flex; align-items: center; justify-content: center;
+    border: 3px solid currentColor;
+  }
+  .form .f-w { background: currentColor; }
+  .form .f-w b { color: var(--under); font-weight: 900; }
+  .form .f-l { border-color: transparent; }
+  .scor { font-weight: 700; font-size: 38px; line-height: 1.18; }
+  .scor em { font-style: normal; white-space: nowrap; display: inline-block; margin-right: 0.7em; }
+  .scor em:last-child { margin-right: 0; }
+
+  .strip {
+    position: absolute; left: 0; top: ${STRIP_TOP}px; width: 1080px; height: 100px;
+    background: var(--strip, #fff); color: var(--strip-ink, #101a3c);
+    display: flex; justify-content: space-between; padding: 0 60px;
+    font-weight: 900; font-size: 50px;
+  }
+  .strip .fit { height: 100px; width: 440px; font-size: 50px; }
+  .strip .fit > span { white-space: nowrap; max-width: none; }
+  .strip .when { width: 490px; justify-content: flex-end; text-align: right; }
+  .foot { position: absolute; left: 60px; top: 1222px; width: 960px; }
+  .foot .venue { height: 56px; font-size: 46px; font-weight: 800; }
+  .foot .venue > span { white-space: nowrap; max-width: none; }
+  .foot .city { height: 42px; font-size: 32px; font-weight: 500; }
+`;
+
+export const page = ({ fonts, css, body, cls = '' }) => `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"/>
+<style>
+  ${fontCss('Archivo', ...fonts)}
+  ${BASE_CSS}
+  .ink { font-family: '${fonts[0]}'; font-weight: ${fonts[0] === 'Archivo Expanded' || fonts[0] === 'Big Shoulders Display' ? 900 : 400}; }
+  ${css}
+</style>
+<script>window.fitPoster = ${fitPoster.toString()};</script>
+</head>
+<body><div class="poster ${cls}">${body}</div></body></html>`;
