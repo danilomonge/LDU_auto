@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractScorers, extractForm, normalizeStandings, selectStandingsStage } from '../src/espn.js';
 import { planStandingsPost, standingsFingerprint } from '../src/state.js';
-import { selectRows } from '../src/templates/standings.js';
+import { selectRows, renderStandingsHtml } from '../src/templates/standings.js';
 import { buildStandingsCaption } from '../src/captions.js';
 
 const HOME = '4816';
@@ -242,4 +242,43 @@ test('buildStandingsCaption omits the leader line when LDU leads', () => {
   const caption = buildStandingsCaption(tableWithLduAt(1));
   assert.match(caption, /LDU: 1\.º/);
   assert.doesNotMatch(caption, /Líder:/);
+});
+
+// --- Standings poster --------------------------------------------------------
+
+const px = (html, selector) => Number(html.match(new RegExp(`\\${selector} \\{\\s*height: (\\d+)px`))?.[1]);
+const standingsPoster = (standings) => renderStandingsHtml({ standings, logos: {}, dayLine: 'LUN 7 · JULIO' });
+
+test('standings poster: the rows fill the space above the strip exactly, wherever LDU sits', () => {
+  // 1104 strip top - 170 rows top - 14 margin, minus the dotted gap row when the table is cut.
+  for (const rank of [1, 3, 8, 9, 12, 16]) {
+    const table = tableWithLduAt(rank);
+    const rows = selectRows(table.entries);
+    const html = standingsPoster(table);
+    const plain = rows.filter((r) => !r.gap && r.team.id !== HOME).length;
+    const free = 920 - (rows.some((r) => r.gap) ? 34 : 0);
+    const row = px(html, '.row');
+    const ldu = px(html, '.row-ldu');
+    assert.ok(row > 0 && row <= 118, `rank ${rank}: row ${row}`);
+    assert.ok(ldu >= 246, `rank ${rank}: LDU row ${ldu}`);
+    assert.equal(ldu + row * plain, free, `rank ${rank}`);
+    assert.equal(html.match(/class="row row-ldu"/g)?.length, 1, `rank ${rank}`);
+    assert.match(html, new RegExp(`<text class="s">${rank}</text>`), `rank ${rank}`);
+  }
+});
+
+test('standings poster: round and stage come from the table', () => {
+  const html = standingsPoster(tableWithLduAt(4));
+  assert.match(html, /<span>FECHA 17<\/span>/);
+  assert.match(html, /<span>Primera etapa<\/span>/);
+  assert.match(html, /<span>LUN 7 JULIO<\/span>/);
+});
+
+test('standings poster still renders when LDU is missing from the table', () => {
+  const table = tableWithLduAt(99);
+  const html = standingsPoster(table).replace(/base64,[A-Za-z0-9+/=]+/g, '');
+  assert.doesNotMatch(html, /undefined|NaN|Infinity/);
+  assert.doesNotMatch(html, /class="row row-ldu"/);
+  assert.equal(html.match(/class="row "/g)?.length, 8);
+  assert.match(html, /<span>FECHA 17<\/span>/);
 });
