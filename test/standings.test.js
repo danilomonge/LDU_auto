@@ -114,6 +114,29 @@ test('selectRows: LDU last — neighborhood clamps to table end', () => {
   assert.deepEqual(rows.slice(7).map((r) => r.rank), [14, 15, 16]);
 });
 
+test('selectRows: no cut marker when no row is left out (9-team table)', () => {
+  for (const rank of [9, 8]) {
+    const rows = selectRows(tableWithLduAt(rank, 9).entries);
+    assert.ok(rows.every((r) => !r.gap), `rank ${rank}`);
+  }
+  const rows = selectRows(tableWithLduAt(9, 9).entries);
+  assert.deepEqual(rows.map((r) => r.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});
+
+test('selectRows: the cut marker appears only where ranks actually jump', () => {
+  for (const size of [9, 10, 11, 16]) {
+    for (let rank = 1; rank <= size; rank++) {
+      const rows = selectRows(tableWithLduAt(rank, size).entries);
+      const at = rows.findIndex((r) => r.gap);
+      const ranks = rows.filter((r) => !r.gap).map((r) => r.rank);
+      const jumps = ranks.slice(1).filter((r, i) => r !== ranks[i] + 1).length;
+      assert.equal(at === -1 ? 0 : 1, jumps, `size ${size}, rank ${rank}`);
+      if (at !== -1) assert.ok(rows[at + 1].rank > rows[at - 1].rank + 1, `size ${size}, rank ${rank}`);
+      assert.ok(ranks.includes(rank), `size ${size}, rank ${rank}`);
+    }
+  }
+});
+
 // --- Standings normalization: stage selection + freshness ------------------
 
 const rawStage = (name, rows) => ({
@@ -251,8 +274,8 @@ const standingsPoster = (standings) => renderStandingsHtml({ standings, logos: {
 
 test('standings poster: the rows fill the space above the strip exactly, wherever LDU sits', () => {
   // 1104 strip top - 170 rows top - 14 margin, minus the dotted gap row when the table is cut.
-  for (const rank of [1, 3, 8, 9, 12, 16]) {
-    const table = tableWithLduAt(rank);
+  for (const [rank, size] of [[1, 16], [3, 16], [8, 16], [9, 16], [12, 16], [16, 16], [9, 9], [10, 10]]) {
+    const table = tableWithLduAt(rank, size);
     const rows = selectRows(table.entries);
     const html = standingsPoster(table);
     const plain = rows.filter((r) => !r.gap && r.team.id !== HOME).length;
@@ -262,6 +285,7 @@ test('standings poster: the rows fill the space above the strip exactly, whereve
     assert.ok(row > 0 && row <= 118, `rank ${rank}: row ${row}`);
     assert.ok(ldu >= 246, `rank ${rank}: LDU row ${ldu}`);
     assert.equal(ldu + row * plain, free, `rank ${rank}`);
+    assert.equal(html.includes('class="gap-row"'), rows.some((r) => r.gap), `rank ${rank} of ${size}`);
     assert.equal(html.match(/class="row row-ldu"/g)?.length, 1, `rank ${rank}`);
     assert.match(html, new RegExp(`<text class="s">${rank}</text>`), `rank ${rank}`);
   }
