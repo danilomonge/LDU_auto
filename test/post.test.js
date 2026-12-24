@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderPostHtml, THEMES } from '../src/templates/post.js';
+import { BASE_CSS, crest, settleCrests } from '../src/templates/base.js';
 
 function poster({ hs, as, hWin = false, aWin = false, penalties, lduIsHome = true }) {
   return renderPostHtml({
@@ -159,4 +160,36 @@ test('departure-board names: a long name breaks at its most even space', () => {
   );
   assert.ok(rows.includes('INDEPENDIENTE'));
   assert.ok(rows.includes('DEL VALLE'));
+});
+
+// A crest that arrives but cannot be drawn must not leave a hole: the initials
+// disc goes in under every image and settleCrests() uncovers it.
+test('a crest image always carries the initials disc underneath it', () => {
+  const html = crest({ abbrev: 'UCA', shortName: 'U. Católica' }, 'data:image/png;base64,AAAA');
+  assert.equal(
+    html,
+    '<div class="crest"><img src="data:image/png;base64,AAAA" alt=""/><div class="crest-fallback" data-fit><span>UCA</span></div></div>'
+  );
+  assert.match(BASE_CSS, /\.crest img \+ \.crest-fallback \{ display: none; \}/);
+});
+
+test('the crest disc uses the short name when the feed has no initials', () => {
+  assert.match(crest({ abbrev: '', shortName: 'Libertad (Ecuador)' }, null), /<span>Libertad<\/span>/);
+  assert.match(crest({}, null), /<span>\?<\/span>/);
+});
+
+test('settleCrests drops only the crest images the browser cannot decode', async () => {
+  const img = (ok) => ({
+    removed: false,
+    decode: () => (ok ? Promise.resolve() : Promise.reject(new Error('EncodingError'))),
+    remove() { this.removed = true; },
+  });
+  const imgs = [img(true), img(false), img(true), img(false)];
+  const doc = { querySelectorAll: (sel) => (sel === '.crest img' ? imgs : []) };
+  await settleCrests(doc);
+  assert.deepEqual(imgs.map((i) => i.removed), [false, true, false, true]);
+});
+
+test('the poster page exposes settleCrests to the renderer', () => {
+  assert.match(render('fixture', {}), /window\.settleCrests = async function settleCrests/);
 });

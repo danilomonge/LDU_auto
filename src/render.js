@@ -14,10 +14,12 @@ export async function renderHtmlToPng(html, outPath) {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1350 }, deviceScaleFactor: 1 });
   try {
     await page.setContent(html, { waitUntil: 'networkidle' });
-    // Load every bundled face, then let the poster fit its type to the boxes.
+    // Load every bundled face, swap any crest the browser cannot draw for its
+    // initials, then let the poster fit its type to the boxes.
     await page.evaluate(async () => {
       await Promise.all([...document.fonts].map((f) => f.load()));
       await document.fonts.ready;
+      await window.settleCrests?.();
       window.fitPoster?.();
     });
     // Give the compositor a beat for web-font relayout and image decode.
