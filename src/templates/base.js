@@ -68,6 +68,54 @@ export const foot = (main, sub) => `
       ${sub ? fit('city', esc(sub)) : ''}
     </footer>`;
 
+// ESPN's LDU crest carries a stray row of pixels along its bottom edge, and the
+// keyline turned it into three hairlines on the poster. Clears, in place, up to
+// 3 outer rows or columns that span the image while the crest just inside them
+// does not. A crest that really is flat at the edge is as wide inside: it stays.
+export function clearStrayEdges(data, w, h) {
+  const at = {
+    top: (d, i) => d * w + i, bottom: (d, i) => (h - 1 - d) * w + i,
+    left: (d, i) => i * w + d, right: (d, i) => i * w + w - 1 - d,
+  };
+  let cleared = 0;
+  for (const [side, pixel] of Object.entries(at)) {
+    const length = side === 'top' || side === 'bottom' ? w : h;
+    const cover = (d) => {
+      let n = 0;
+      for (let i = 0; i < length; i++) if (data[pixel(d, i) * 4 + 3] > 8) n++;
+      return n / length;
+    };
+    let depth = 0;
+    while (depth < 4 && cover(depth) > 0.5) depth++;
+    if (!depth || depth > 3 || cover(depth) > 0.25) continue;
+    for (let d = 0; d < depth; d++) for (let i = 0; i < length; i++) data[pixel(d, i) * 4 + 3] = 0;
+    cleared += depth;
+  }
+  return cleared;
+}
+
+// Runs in the page before the screenshot (see render.js).
+async function cleanCrests() {
+  for (const img of document.querySelectorAll('.crest img')) {
+    try {
+      await img.decode();
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (w < 16 || h < 16) continue;
+      const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const pixels = ctx.getImageData(0, 0, w, h);
+      if (!clearStrayEdges(pixels.data, w, h)) continue;
+      ctx.putImageData(pixels, 0, 0);
+      img.src = canvas.toDataURL('image/png');
+      await img.decode();
+    } catch {
+      // A crest that cannot be read is drawn as it came.
+    }
+  }
+}
+
 // Runs in the page once fonts are loaded (see render.js).
 function fitPoster() {
   const ctx = document.createElement('canvas').getContext('2d');
@@ -167,6 +215,8 @@ export const page = ({ fonts, css, body, cls = '' }) => `<!doctype html>
   .ink { font-family: '${fonts[0]}'; font-weight: ${fonts[0] === 'Archivo Expanded' || fonts[0] === 'Big Shoulders Display' ? 900 : 400}; }
   ${css}
 </style>
-<script>window.fitPoster = ${fitPoster.toString()};</script>
+<script>${clearStrayEdges.toString()}
+window.cleanCrests = ${cleanCrests.toString()};
+window.fitPoster = ${fitPoster.toString()};</script>
 </head>
 <body><div class="poster ${cls}">${body}</div></body></html>`;
