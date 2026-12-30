@@ -19,14 +19,16 @@ function stageLabel(name) {
 /**
  * Pick which rows to show: the top 8 when LDU is among them, otherwise the
  * top 6 plus LDU with its immediate neighbors (a `gap: true` marker row is
- * inserted where the table is elided).
+ * inserted only where rows are actually left out: in a 9-team table the two
+ * blocks touch and all nine rows show without it).
  */
 export function selectRows(entries, teamId = TEAM_ID) {
   const idx = entries.findIndex((e) => e.team.id === teamId);
   if (idx < 8) return entries.slice(0, 8);
   const top = entries.slice(0, 6);
   const from = Math.min(Math.max(idx - 1, 6), entries.length - 3);
-  return [...top, { gap: true }, ...entries.slice(from, from + 3)];
+  const tail = entries.slice(from, from + 3);
+  return from > top.length ? [...top, { gap: true }, ...tail] : [...top, ...tail];
 }
 
 const HEAD_TOP = 122;
