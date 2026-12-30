@@ -4,6 +4,11 @@
 import { TEAM_ID, LEAGUES, classifyCompetition, HOME_VENUE } from './config.js';
 import { fetchWithRetry } from './http.js';
 
+// Venue names ESPN sends cut short, as they should read.
+const VENUE_NAMES = {
+  'Estadio Banco del Austro Alejandro Serrano Aguil': 'Estadio Banco del Austro Alejandro Serrano Aguilar',
+};
+
 // Host note: site.api.espn.com started returning Akamai "Access Denied" (403)
 // for every request on 2026-08-04, which silently zeroed out every fetch.
 // site.web.api.espn.com serves the identical paths and payloads unblocked.
@@ -56,6 +61,7 @@ function normalizeEvent(event, leagueSlug, leagueName) {
     venueCity = HOME_VENUE.city;
     venueCountry = 'Ecuador';
   }
+  venueName = VENUE_NAMES[venueName] || venueName;
   // Normalize ESPN's unprefixed venue names ("Rodrigo Paz Delgado").
   if (venueName && !/estadio|arena|stadium|coliseo/i.test(venueName)) {
     venueName = `Estadio ${venueName}`;

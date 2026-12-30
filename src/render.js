@@ -21,6 +21,7 @@ export async function renderHtmlToPng(html, outPath) {
       await document.fonts.ready;
       await window.settleCrests?.();
       window.fitPoster?.();
+      await window.cleanCrests?.();
     });
     // Give the compositor a beat for web-font relayout and image decode.
     await page.waitForTimeout(150);
