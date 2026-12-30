@@ -128,6 +128,31 @@ export async function settleCrests(doc = document) {
   );
 }
 
+// Runs in the page right before the screenshot (see render.js), in place of a
+// fixed pause: resolves true once every font face has loaded, every crest image
+// still on the poster is decoded and a frame with all of them has been painted;
+// false if that takes longer than `cap` ms, so a stuck face or image can never
+// hold the run.
+export async function posterReady(cap, win = window) {
+  const doc = win.document;
+  const settled = (async () => {
+    await doc.fonts.ready;
+    const imgs = [...doc.querySelectorAll('.crest img')];
+    await Promise.all(imgs.map((img) => img.decode()));
+    // Two frames: the first runs before the paint of the last layout change,
+    // the second after it.
+    await new Promise((done) => win.requestAnimationFrame(() => win.requestAnimationFrame(done)));
+    return doc.fonts.status === 'loaded' && imgs.every((img) => img.complete && img.naturalWidth > 0);
+  })().catch(() => false);
+  let timer;
+  const late = new Promise((done) => { timer = win.setTimeout(() => done(false), cap); });
+  try {
+    return await Promise.race([settled, late]);
+  } finally {
+    win.clearTimeout(timer);
+  }
+}
+
 // Runs in the page once fonts are loaded (see render.js).
 function fitPoster() {
   const ctx = document.createElement('canvas').getContext('2d');
@@ -232,6 +257,7 @@ export const page = ({ fonts, css, body, cls = '' }) => `<!doctype html>
 <script>${clearStrayEdges.toString()}
 window.settleCrests = ${settleCrests.toString()};
 window.cleanCrests = ${cleanCrests.toString()};
+window.posterReady = ${posterReady.toString()};
 window.fitPoster = ${fitPoster.toString()};</script>
 </head>
 <body><div class="poster ${cls}">${body}</div></body></html>`;

@@ -2,6 +2,10 @@
 
 import { chromium } from 'playwright';
 
+// Most the renderer waits for fonts and crests before the screenshot. Both are
+// inlined data URIs, so they settle in milliseconds; this only bounds a stuck one.
+export const READY_TIMEOUT_MS = 3000;
+
 let browserPromise = null;
 
 async function getBrowser() {
@@ -23,8 +27,12 @@ export async function renderHtmlToPng(html, outPath) {
       window.fitPoster?.();
       await window.cleanCrests?.();
     });
-    // Give the compositor a beat for web-font relayout and image decode.
-    await page.waitForTimeout(150);
+    // Shoot as soon as the faces are in, the crests left on the poster are
+    // decoded and that frame is painted (no fixed pause), within a cap.
+    const ready = await page.evaluate((cap) => window.posterReady?.(cap) ?? true, READY_TIMEOUT_MS);
+    if (!ready) {
+      console.warn(`render: fonts or crests not settled (cap ${READY_TIMEOUT_MS} ms), capturing anyway: ${outPath}`);
+    }
     await page.screenshot({ path: outPath, type: 'png' });
   } finally {
     await page.close();
