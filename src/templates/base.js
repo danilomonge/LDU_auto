@@ -48,10 +48,14 @@ export const fit = (cls, html) => `<div class="fit ${cls}" data-fit><span>${html
 export const ink = (cls, text, { textCls = 's', ax = 0.5, ay = 0.5, sx = 1 } = {}) =>
   `<svg class="ink ${cls}" data-ink data-ax="${ax}" data-ay="${ay}" data-sx="${sx}"><text class="${textCls}">${esc(text)}</text></svg>`;
 
+// A crest is the club's image or, when there is none, its initials in a disc.
+// The disc also goes in under every image: CSS hides it while the image is
+// there, and settleCrests() drops an image the browser cannot draw (a corrupt
+// file, an SVG it refuses), so the disc shows instead of an empty hole.
 export function crest(team, logoUri) {
-  return `<div class="crest">${
-    logoUri ? `<img src="${logoUri}" alt=""/>` : `<div class="crest-fallback" data-fit><span>${esc(team.abbrev || '?')}</span></div>`
-  }</div>`;
+  const label = team.abbrev || cleanName(team.shortName) || '?';
+  const fallback = `<div class="crest-fallback" data-fit><span>${esc(label)}</span></div>`;
+  return `<div class="crest">${logoUri ? `<img src="${logoUri}" alt=""/>` : ''}${fallback}</div>`;
 }
 
 // The strip sits at the same height on every poster and bleeds off both sides.
@@ -67,6 +71,14 @@ export const foot = (main, sub) => `
       ${fit('venue', esc(main))}
       ${sub ? fit('city', esc(sub)) : ''}
     </footer>`;
+
+// Runs in the page before fitPoster (see render.js). decode() rejects for an
+// image that cannot be drawn; removing it uncovers the crest's fallback disc.
+export async function settleCrests(doc = document) {
+  await Promise.all(
+    [...doc.querySelectorAll('.crest img')].map((img) => img.decode().catch(() => img.remove()))
+  );
+}
 
 // Runs in the page once fonts are loaded (see render.js).
 function fitPoster() {
@@ -91,6 +103,7 @@ function fitPoster() {
     text.setAttribute('transform', `matrix(${s * sx} 0 0 ${s} ${x} ${y})`);
   }
   for (const box of document.querySelectorAll('[data-fit]')) {
+    if (!box.getClientRects().length) continue; // hidden, e.g. the disc under a crest image
     const span = box.firstElementChild;
     const css = getComputedStyle(box);
     const W = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
@@ -123,6 +136,7 @@ export const BASE_CSS = `
     filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff)
       drop-shadow(0 0 1px rgba(0, 0, 0, 0.7));
   }
+  .crest img + .crest-fallback { display: none; }
   .crest-fallback {
     width: 84%; aspect-ratio: 1; padding: 8%; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
@@ -167,6 +181,6 @@ export const page = ({ fonts, css, body, cls = '' }) => `<!doctype html>
   .ink { font-family: '${fonts[0]}'; font-weight: ${fonts[0] === 'Archivo Expanded' || fonts[0] === 'Big Shoulders Display' ? 900 : 400}; }
   ${css}
 </style>
-<script>window.fitPoster = ${fitPoster.toString()};</script>
+<script>window.settleCrests = ${settleCrests.toString()}; window.fitPoster = ${fitPoster.toString()};</script>
 </head>
 <body><div class="poster ${cls}">${body}</div></body></html>`;
