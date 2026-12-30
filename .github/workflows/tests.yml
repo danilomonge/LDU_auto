@@ -5,9 +5,9 @@ name: Tests
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'test/**', 'package.json', 'package-lock.json', '.github/workflows/tests.yml']
+    paths: ['src/**', 'test/**', 'scripts/**', 'package.json', 'package-lock.json', '.github/workflows/tests.yml']
   pull_request:
-    paths: ['src/**', 'test/**', 'package.json', 'package-lock.json', '.github/workflows/tests.yml']
+    paths: ['src/**', 'test/**', 'scripts/**', 'package.json', 'package-lock.json', '.github/workflows/tests.yml']
 
 permissions:
   contents: read
@@ -24,3 +24,24 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+
+  render:
+    # Draws real posters with Playwright's Chromium (already a dependency),
+    # offline, including one whose crest cannot be decoded, and checks the
+    # initials disc shows instead of a hole. Kept out of `npm test` so the
+    # publishing workflow does not depend on it.
+    # Pinned like ldu-posts.yml: `playwright install --with-deps` depends on
+    # the distro's package names.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Render sample posters, one with a broken crest
+        run: node scripts/render-check.js

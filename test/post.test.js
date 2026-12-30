@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderPostHtml, THEMES } from '../src/templates/post.js';
-import { BASE_CSS, crest, settleCrests } from '../src/templates/base.js';
+import { BASE_CSS, crest, posterReady, settleCrests } from '../src/templates/base.js';
 
 function poster({ hs, as, hWin = false, aWin = false, penalties, lduIsHome = true }) {
   return renderPostHtml({
@@ -192,4 +192,40 @@ test('settleCrests drops only the crest images the browser cannot decode', async
 
 test('the poster page exposes settleCrests to the renderer', () => {
   assert.match(render('fixture', {}), /window\.settleCrests = async function settleCrests/);
+});
+
+// posterReady() replaces the renderer's fixed 150 ms pause before the
+// screenshot: it waits for fonts, crests and a painted frame, within a cap.
+function fakeWindow({ fonts = 'loaded', imgs = [] } = {}) {
+  return {
+    document: {
+      fonts: { ready: Promise.resolve(), status: fonts },
+      querySelectorAll: (sel) => (sel === '.crest img' ? imgs : []),
+    },
+    requestAnimationFrame: (fn) => setTimeout(fn, 0),
+    setTimeout,
+    clearTimeout,
+  };
+}
+const fakeImg = (decode, naturalWidth = 500) => ({ decode, complete: true, naturalWidth });
+
+test('posterReady resolves true once fonts and crests are settled', async () => {
+  const imgs = [fakeImg(() => Promise.resolve()), fakeImg(() => new Promise((r) => setTimeout(r, 20)))];
+  assert.equal(await posterReady(1000, fakeWindow({ imgs })), true);
+});
+
+test('posterReady gives up at the cap instead of hanging on a crest that never decodes', async () => {
+  const imgs = [fakeImg(() => new Promise(() => {}))];
+  const start = Date.now();
+  assert.equal(await posterReady(50, fakeWindow({ imgs })), false);
+  assert.ok(Date.now() - start < 1000);
+});
+
+test('posterReady reports false for a crest that fails or a face that did not load', async () => {
+  assert.equal(await posterReady(1000, fakeWindow({ imgs: [fakeImg(() => Promise.reject(new Error('EncodingError')))] })), false);
+  assert.equal(await posterReady(1000, fakeWindow({ fonts: 'loading' })), false);
+});
+
+test('the poster page exposes posterReady to the renderer', () => {
+  assert.match(render('fixture', {}), /window\.posterReady = async function posterReady/);
 });
