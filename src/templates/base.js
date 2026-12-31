@@ -128,6 +128,44 @@ export async function settleCrests(doc = document) {
   );
 }
 
+// Runs in the page first (see render.js): loads every bundled face, swaps any
+// crest the browser cannot draw for its initials, fits the type to its boxes
+// and clears stray crest edges. Resolves true when all of that is done; false
+// if it takes longer than `cap` ms, so a face or crest that never settles can
+// never hold the run. On false the steps still pending are skipped, and the
+// type is fitted anyway if it was not yet, so the poster is still laid out.
+export async function preparePoster(cap, win = window) {
+  const doc = win.document;
+  let late = false;
+  let fitted = false;
+  const fit = () => {
+    fitted = true;
+    win.fitPoster?.();
+  };
+  const steps = (async () => {
+    await Promise.all([...doc.fonts].map((f) => f.load()));
+    await doc.fonts.ready;
+    if (late) return false;
+    await win.settleCrests?.(doc);
+    if (late) return false;
+    fit();
+    await win.cleanCrests?.();
+    return true;
+  })();
+  let timer;
+  const capped = new Promise((done) => { timer = win.setTimeout(() => done(false), cap); });
+  try {
+    const done = await Promise.race([steps, capped]);
+    if (!done) {
+      late = true;
+      if (!fitted) fit();
+    }
+    return done;
+  } finally {
+    win.clearTimeout(timer);
+  }
+}
+
 // Runs in the page right before the screenshot (see render.js), in place of a
 // fixed pause: resolves true once every font face has loaded, every crest image
 // still on the poster is decoded and a frame with all of them has been painted;
@@ -257,6 +295,7 @@ export const page = ({ fonts, css, body, cls = '' }) => `<!doctype html>
 <script>${clearStrayEdges.toString()}
 window.settleCrests = ${settleCrests.toString()};
 window.cleanCrests = ${cleanCrests.toString()};
+window.preparePoster = ${preparePoster.toString()};
 window.posterReady = ${posterReady.toString()};
 window.fitPoster = ${fitPoster.toString()};</script>
 </head>
