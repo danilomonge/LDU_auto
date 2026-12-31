@@ -140,6 +140,7 @@ src/
   samples.js              partidos de ejemplo para previsualizar diseños
   index.js                orquestador: generate, publish, cleanup y samples
 test/                     pruebas con node:test
+scripts/render-check.js   prueba de render real con Chromium: carteles completos y escudo roto
 docs/                     guía de Instagram e investigación previa
 .github/workflows/        publicación, vigilancia de partido, renovación del token y diagnóstico
 ```

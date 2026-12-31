@@ -4,8 +4,9 @@
 // "EMPATE" and dim both scores for what was actually a decided game.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { renderPostHtml, THEMES } from '../src/templates/post.js';
-import { BASE_CSS, crest, posterReady, settleCrests } from '../src/templates/base.js';
+import { BASE_CSS, crest, posterReady, preparePoster, settleCrests } from '../src/templates/base.js';
 
 function poster({ hs, as, hWin = false, aWin = false, penalties, lduIsHome = true }) {
   return renderPostHtml({
@@ -228,4 +229,63 @@ test('posterReady reports false for a crest that fails or a face that did not lo
 
 test('the poster page exposes posterReady to the renderer', () => {
   assert.match(render('fixture', {}), /window\.posterReady = async function posterReady/);
+});
+
+// preparePoster() gives the renderer's preparation (fonts, crest checks, type
+// fitting) its own cap, so a face or crest that never settles cannot hang it.
+function prepWindow({ load = () => Promise.resolve(), settle = async () => {}, clean = async () => {} } = {}) {
+  const calls = [];
+  const fonts = Object.assign([{ load }, { load }], { ready: Promise.resolve() });
+  const win = {
+    document: { fonts },
+    settleCrests: async (doc) => { calls.push('settle'); assert.equal(doc, win.document); await settle(); },
+    fitPoster: () => { calls.push('fit'); },
+    cleanCrests: async () => { calls.push('clean'); await clean(); },
+    setTimeout,
+    clearTimeout,
+  };
+  return { win, calls };
+}
+const tick = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('preparePoster runs fonts, crest check, fitting and cleanup in order, then resolves true', async () => {
+  const { win, calls } = prepWindow();
+  assert.equal(await preparePoster(1000, win), true);
+  assert.deepEqual(calls, ['settle', 'fit', 'clean']);
+});
+
+test('preparePoster gives up at the cap on a face that never loads, and still fits the type once', async () => {
+  const { win, calls } = prepWindow({ load: () => new Promise(() => {}) });
+  const start = Date.now();
+  assert.equal(await preparePoster(50, win), false);
+  assert.ok(Date.now() - start < 1000);
+  assert.deepEqual(calls, ['fit']);
+});
+
+test('preparePoster skips the steps still pending once it has given up', async () => {
+  let release;
+  const { win, calls } = prepWindow({ settle: () => new Promise((r) => { release = r; }) });
+  assert.equal(await preparePoster(50, win), false);
+  release();
+  await tick(20);
+  // The late crest check finishing must not refit the poster or touch the
+  // crests while the screenshot is being taken.
+  assert.deepEqual(calls, ['settle', 'fit']);
+});
+
+test('preparePoster does not fit the type twice when the crest cleanup is the step that hangs', async () => {
+  const { win, calls } = prepWindow({ clean: () => new Promise(() => {}) });
+  assert.equal(await preparePoster(50, win), false);
+  assert.deepEqual(calls, ['settle', 'fit', 'clean']);
+});
+
+test('preparePoster still reports a face that fails to load as an error', async () => {
+  const { win } = prepWindow({ load: () => Promise.reject(new Error('bad font')) });
+  await assert.rejects(preparePoster(1000, win), /bad font/);
+});
+
+test('the poster page exposes preparePoster and the renderer calls it with its cap', () => {
+  assert.match(render('fixture', {}), /window\.preparePoster = async function preparePoster/);
+  const renderer = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+  assert.match(renderer, /window\.preparePoster\?\.\(cap\)[^\n]*PREPARE_TIMEOUT_MS/);
 });
